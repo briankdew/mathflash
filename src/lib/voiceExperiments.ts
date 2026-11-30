@@ -32,6 +32,8 @@ export interface VoiceExperiments {
   customRecognizer: boolean;
   addTestPreset: boolean;
   coreFlow: boolean;
+  /** Onset detector from the mic level, logged beside speechstart (Phase 6). */
+  vad: boolean;
   continuous: boolean;
   keepMic: boolean;
   stableInterimMs: number | null;
@@ -79,6 +81,7 @@ function noExperiments(): VoiceExperiments {
     addTestPreset: false,
     // The new timing core is the default on the web; ?debug=1&core=1 runs the old one.
     coreFlow: Platform.OS === 'web',
+    vad: false,
     continuous: defaultContinuous(),
     keepMic: defaultKeepMic(),
     stableInterimMs: defaultStableInterimMs(),
@@ -115,6 +118,7 @@ export function getVoiceExperiments(): VoiceExperiments {
     customRecognizer: params.get('custrec') === '1',
     addTestPreset: params.get('addtest') === '1',
     coreFlow: params.get('core') !== '1',
+    vad: params.get('vad') === '1',
     continuous: params.has('continuous')
       ? params.get('continuous') === '1'
       : defaultContinuous(),
@@ -138,6 +142,7 @@ export function describeVoiceExperiments(): string {
     experiments.coreFlow ? 'core=2' : '',
     experiments.coreFlow && experiments.continuous ? 'continuous' : '',
     experiments.keepMic ? 'keepmic' : '',
+    experiments.vad ? 'vad' : '',
     experiments.stableInterimMs !== null
       ? `fast=${experiments.stableInterimMs}`
       : '',

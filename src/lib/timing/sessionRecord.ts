@@ -115,6 +115,15 @@ export interface AnswerCheckedEvent extends EventBase {
   correct: boolean;
 }
 
+/** From the onset detector (`&vad=1`); logged beside speechstart, not used for timing yet. */
+export interface AudioLevelEvent extends EventBase {
+  kind: 'audio.onset' | 'audio.offset';
+  /** When the sound crossed the threshold (performance.now ms); `t` is when it was confirmed. */
+  atT: number;
+  level: number;
+  noiseFloor: number;
+}
+
 export type SessionEvent =
   | SessionStartedEvent
   | ProblemShownEvent
@@ -125,7 +134,8 @@ export type SessionEvent =
   | RecErrorEvent
   | KeyEvent
   | AnswerAcceptedEvent
-  | AnswerCheckedEvent;
+  | AnswerCheckedEvent
+  | AudioLevelEvent;
 
 /** An event before it is given its `seq` (Omit alone would flatten the union). */
 export type EventDraft = SessionEvent extends infer E

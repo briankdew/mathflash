@@ -4,7 +4,7 @@
 // whole session can be tested with a fake clock and a fake recognizer.
 
 import type { ExpoSpeechRecognitionOptions } from 'expo-speech-recognition';
-import { expoSpeechRecognitionAdapter } from '../expoSpeechRecognitionAdapter';
+import { expoSpeechRecognitionAdapter, getHeldMic } from '../expoSpeechRecognitionAdapter';
 import { MathEngine } from '../MathEngine';
 import { recordingWebRecognizer } from '../recordingWebRecognizer';
 import { getSessionPrepSchedule } from '../sessionPrepTimeline';
@@ -64,6 +64,8 @@ import {
 } from './sessionRecorder';
 import { deviceOf } from './voiceLogToRecord';
 import type { PlannedCard } from '../learners/facts';
+import type { OnsetEvent } from './onsetDetector';
+import { startAudioLevelMonitor } from '../audioLevelMonitor';
 import type { SessionKind } from '../learners/learnerStore';
 
 // How long a card waits for its recognizer before showing anyway.
@@ -107,6 +109,8 @@ interface CoreSessionDeps {
   /** Null when voice is ready, otherwise what to tell the user. */
   prepareVoice: () => Promise<string | null>;
   releaseMic: () => void;
+  /** Starts the `&vad=1` onset detector; returns how to stop it. */
+  startOnsetDetector?: (onEvent: (event: OnsetEvent) => void) => () => void;
   experiments: () => VoiceExperiments;
   isWebKit: () => boolean;
   now: () => number;
@@ -165,6 +169,9 @@ function describeEvent(event: SessionEvent): string {
       return `${event.value} via ${event.via}`;
     case 'answer.checked':
       return `${event.value} ${event.correct ? 'correct' : 'wrong'}`;
+    case 'audio.onset':
+    case 'audio.offset':
+      return `at=${Math.round(event.atT)} level=${event.level} floor=${event.noiseFloor}`;
     default:
       return '';
   }
@@ -194,6 +201,7 @@ export function createCoreSession(deps: CoreSessionDeps) {
   let startedAt = '';
   let plannedCards = 0;
   let plan: PlannedCard[] | null = null;
+  let stopOnsetDetector: (() => void) | null = null;
   let kind: SessionKind = 'learning';
   const finishListeners = new Set<(finished: FinishedSession) => void>();
 
@@ -284,6 +292,8 @@ export function createCoreSession(deps: CoreSessionDeps) {
     clearTimers();
     listening?.stop();
     listening = null;
+    stopOnsetDetector?.();
+    stopOnsetDetector = null;
     deps.releaseMic();
     lastScored = score(recorder.getRecord());
     if (options) {
@@ -585,6 +595,18 @@ export function createCoreSession(deps: CoreSessionDeps) {
           : null;
 
       recorder.reset();
+      stopOnsetDetector?.();
+      stopOnsetDetector =
+        inputMode === 'voice' && experiments.vad && deps.startOnsetDetector
+          ? deps.startOnsetDetector(event =>
+              append({
+                kind: event.kind === 'onset' ? 'audio.onset' : 'audio.offset',
+                atT: event.t,
+                level: Math.round(event.level * 10000) / 10000,
+                noiseFloor: Math.round(event.noiseFloor * 10000) / 10000,
+              })
+            )
+          : null;
       const userAgent = globalThis.navigator?.userAgent ?? '';
       append({
         kind: 'session.started',
@@ -679,6 +701,10 @@ export function getCoreSession(): CoreSession {
       recognizer: recordingWebRecognizer,
       prepareVoice: prepareWebVoice,
       releaseMic: () => expoSpeechRecognitionAdapter.releaseMic?.(),
+      startOnsetDetector: onEvent => {
+        const stream = getHeldMic();
+        return stream ? startAudioLevelMonitor(stream, onEvent) : () => undefined;
+      },
       experiments: getVoiceExperiments,
       isWebKit: isWebKitSpeechEngine,
       now: () => globalThis.performance?.now() ?? Date.now(),

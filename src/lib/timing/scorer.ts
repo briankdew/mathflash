@@ -73,6 +73,11 @@ export interface ProblemRow {
   flags: ScoreFlag[];
   onsetSource: OnsetSource;
   scorerVersion: number;
+  /**
+   * `&vad=1` only: problem shown -> first sound onset from the mic level, for
+   * comparing with the response time. Not used for timing yet; null without it.
+   */
+  audioOnsetMs?: number | null;
 }
 
 export interface SpreadStats {
@@ -409,6 +414,10 @@ export function score(record: SessionRecord): ScoredSession {
     }
 
     const correctIndex = correctAttempt ? attempts.indexOf(correctAttempt) : -1;
+    const audioOnset = events.find(
+      event =>
+        event.kind === 'audio.onset' && event.atT >= shown.t && event.atT < windowEnd
+    );
     rows.push({
       problemId: shown.problemId,
       index: shown.index,
@@ -435,6 +444,9 @@ export function score(record: SessionRecord): ScoredSession {
       flags: [...flags],
       onsetSource,
       scorerVersion: SCORER_VERSION,
+      ...(audioOnset && audioOnset.kind === 'audio.onset'
+        ? { audioOnsetMs: Math.round(audioOnset.atT - shown.t) }
+        : {}),
     });
   });
 

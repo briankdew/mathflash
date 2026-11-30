@@ -355,3 +355,21 @@ describe('scorer version 2 rules', () => {
     expect(scored.rows[1].flags).toEqual([]);
   });
 });
+
+describe('scorer with the onset detector (vad=1)', () => {
+  it('reports the first sound onset per card and leaves response times alone', () => {
+    const record = recordOf([
+      session('chrome', 'voice'),
+      shown(1000),
+      { t: 1700, kind: 'audio.onset', atT: 1640, level: 0.08, noiseFloor: 0.004 } as Draft,
+      { t: 1800, kind: 'audio.onset', atT: 1790, level: 0.08, noiseFloor: 0.004 } as Draft,
+      { t: 3000, kind: 'problem.left', problemId: 'p1', reason: 'ended' } as Draft,
+      shown(3100, 'p2', 2),
+      { t: 4000, kind: 'problem.left', problemId: 'p2', reason: 'ended' } as Draft,
+    ]);
+    const scored = score(record);
+    expect(scored.rows[0].audioOnsetMs).toBe(640);
+    expect(scored.rows[0].firstResponseMs).toBeNull();
+    expect(scored.rows[1].audioOnsetMs).toBeUndefined();
+  });
+});

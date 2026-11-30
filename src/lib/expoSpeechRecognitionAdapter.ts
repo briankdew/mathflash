@@ -125,7 +125,13 @@ function whenEnded(maxWaitMs: number, callback: () => void) {
 let heldMic: MediaStream | null = null;
 
 function shouldHoldMic() {
-  return Platform.OS === 'web' && getVoiceExperiments().keepMic;
+  const experiments = getVoiceExperiments();
+  return Platform.OS === 'web' && (experiments.keepMic || experiments.vad);
+}
+
+/** The held microphone stream, if one is open (keepmic or the vad experiment). */
+export function getHeldMic(): MediaStream | null {
+  return heldMic?.getAudioTracks().some(track => track.readyState === 'live') ? heldMic : null;
 }
 
 async function holdMic() {

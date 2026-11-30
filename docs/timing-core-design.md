@@ -132,7 +132,7 @@ Voice input accepts spoken numbers only. Browsers do not let a web page restrict
 5. **Research item (after the alpha):** a free on-device recognizer restricted to number words, judged by the size-versus-effectiveness test (download size, speed on an older iPhone, accuracy on students' answers). Because the scorer only reads events, a new engine is one more instrument.
 6. Consequence: no spoken commands ("skip", "next") in voice mode.
 
-## 7. Onset detector (experiment, `&vad=1`)
+## 7. Onset detector (experiment, `&vad=1`; built 2026-11-30, `src/lib/timing/onsetDetector.ts`, `src/lib/audioLevelMonitor.ts`)
 
 - Reads the sound level from the held microphone (Web Audio, in small frames timed on the audio clock), learns the room's noise level in the first second, and marks an onset when the level stays clearly above it for about 60 ms.
 - Logged only at first, beside `speechstart`, so we can measure how far apart and how steady the two are on each device. It becomes the onset source only if the data says it is steadier.
