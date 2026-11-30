@@ -11,6 +11,8 @@ interface FactMapProps {
   operation: OperationMode;
   stats: Map<string, FactStat>;
   cellSize?: number;
+  /** Off for printing: no tapping, no hint line. */
+  interactive?: boolean;
 }
 
 export function describeFact(stat: FactStat, operation: OperationMode) {
@@ -27,7 +29,7 @@ export function describeFact(stat: FactStat, operation: OperationMode) {
  * 9 x 9 grid of fact families, colored by speed band. Both orders of a family
  * (3 and 4, 4 and 3) show the same cell color. Tap a cell to read it.
  */
-export function FactMap({ operation, stats, cellSize = 24 }: FactMapProps) {
+export function FactMap({ operation, stats, cellSize = 24, interactive = true }: FactMapProps) {
   const colors = getFactMapColors(operation);
   const [selected, setSelected] = useState<string | null>(null);
   const selectedStat = selected ? stats.get(selected) : undefined;
@@ -56,6 +58,7 @@ export function FactMap({ operation, stats, cellSize = 24 }: FactMapProps) {
                 key={col}
                 accessibilityRole="button"
                 accessibilityLabel={stat ? describeFact(stat, operation) : key}
+                disabled={!interactive}
                 onPress={() => setSelected(selected === key ? null : key)}
                 style={[
                   styles.cell,
@@ -76,9 +79,11 @@ export function FactMap({ operation, stats, cellSize = 24 }: FactMapProps) {
           })}
         </View>
       ))}
-      <Text style={styles.detail} numberOfLines={2}>
-        {selectedStat ? describeFact(selectedStat, operation) : 'Tap a square to see that fact.'}
-      </Text>
+      {interactive ? (
+        <Text style={styles.detail} numberOfLines={2}>
+          {selectedStat ? describeFact(selectedStat, operation) : 'Tap a square to see that fact.'}
+        </Text>
+      ) : null}
     </View>
   );
 }

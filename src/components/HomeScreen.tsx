@@ -10,6 +10,7 @@ import {
   summarize,
 } from '../lib/learners/facts';
 import type { Learner, SavedSession } from '../lib/learners/learnerStore';
+import { chooseNudge } from '../lib/learners/coach';
 import type { OperationMode } from '../lib/types';
 import { getOperationTheme, learnerScreenColors as c, theme } from '../theme/colors';
 import { FactMap, FactMapLegend } from './FactMap';
@@ -27,6 +28,10 @@ interface HomeScreenProps {
   onSwitchLearner: () => void;
   onChoosePlan: (plan: PendingPlan) => void;
   onCustomPractice: (operation: OperationMode) => void;
+  dismissedNudges: Record<string, string>;
+  onDismissNudge: (nudgeId: string) => void;
+  onOpenReport: () => void;
+  onOpenWhy: () => void;
 }
 
 function Button({
@@ -139,7 +144,15 @@ export function HomeScreen({
   onSwitchLearner,
   onChoosePlan,
   onCustomPractice,
+  dismissedNudges,
+  onDismissNudge,
+  onOpenReport,
+  onOpenWhy,
 }: HomeScreenProps) {
+  const nudge = useMemo(
+    () => chooseNudge(sessions, learner.name, dismissedNudges),
+    [sessions, learner.name, dismissedNudges]
+  );
   const lastMode: InputMode = useMemo(() => {
     const last = [...sessions].sort((x, y) => x.startedAt.localeCompare(y.startedAt)).pop();
     return last?.inputMode ?? 'keypad';
@@ -170,6 +183,28 @@ export function HomeScreen({
 
       <Text style={styles.hello}>hi, {learner.name}!</Text>
 
+      {nudge ? (
+        <View style={styles.coach}>
+          <Text style={styles.coachLabel}>coach</Text>
+          <Text style={styles.coachText}>{nudge.text}</Text>
+          <View style={styles.linkRow}>
+            <Link
+              label="Take Skill Check"
+              color={getOperationTheme(nudge.operation).logoFlash}
+              onPress={() =>
+                onChoosePlan({
+                  operation: nudge.operation,
+                  cards: assessmentPlan(),
+                  kind: 'assessment',
+                  title: 'Skill Check',
+                })
+              }
+            />
+            <Link label="Not Now" color={c.muted} onPress={() => onDismissNudge(nudge.id)} />
+          </View>
+        </View>
+      ) : null}
+
       <View style={styles.modeRow}>
         <Text style={styles.modeLabel}>Show results for</Text>
         {(['keypad', 'voice'] as InputMode[]).map(mode => (
@@ -198,6 +233,11 @@ export function HomeScreen({
           onCustomPractice={onCustomPractice}
         />
       ))}
+
+      <View style={styles.linkRow}>
+        <Link label="Progress Report" color={c.link} onPress={onOpenReport} />
+        <Link label="Why This Works" color={c.link} onPress={onOpenWhy} />
+      </View>
     </View>
   );
 }
@@ -226,6 +266,32 @@ const styles = StyleSheet.create({
     color: c.title,
     textAlign: 'center',
     marginBottom: 6,
+  },
+  coach: {
+    backgroundColor: c.cardBg,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  coachLabel: {
+    fontFamily: 'Nunito_700Bold',
+    fontSize: 14,
+    color: c.muted,
+  },
+  coachText: {
+    fontFamily: 'Archivo_400Regular',
+    fontSize: 15,
+    lineHeight: 21,
+    color: c.body,
+    textAlign: 'center',
+    marginTop: 2,
   },
   modeRow: {
     flexDirection: 'row',

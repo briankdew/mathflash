@@ -5,6 +5,8 @@ import {
   appendSession,
   BackupFile,
   buildBackup,
+  dismissNudge as storeDismissNudge,
+  loadDismissedNudges,
   getActiveLearnerId,
   getLastBackupAt,
   KeyValueStore,
@@ -29,6 +31,8 @@ export interface LearnersApi {
   active: Learner | null;
   sessions: SavedSession[];
   lastBackupAt: string | null;
+  dismissedNudges: Record<string, string>;
+  dismissNudge: (nudgeId: string) => Promise<void>;
   addLearner: (input: { name: string; color: LearnerColor }) => Promise<void>;
   selectLearner: (learnerId: string | null) => Promise<void>;
   removeLearner: (learnerId: string) => Promise<void>;
@@ -43,6 +47,7 @@ export function useLearners(): LearnersApi {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SavedSession[]>([]);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [dismissedNudges, setDismissedNudges] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     const [nextLearners, nextActive, nextBackup] = await Promise.all([
@@ -57,6 +62,7 @@ export function useLearners(): LearnersApi {
     setActiveId(validActive);
     setLastBackupAt(nextBackup);
     setSessions(validActive ? await loadSessions(kv, validActive) : []);
+    setDismissedNudges(validActive ? await loadDismissedNudges(kv, validActive) : {});
     setIsLoaded(true);
   }, []);
 
@@ -114,6 +120,15 @@ export function useLearners(): LearnersApi {
     [activeId]
   );
 
+  const dismissNudge = useCallback(
+    async (nudgeId: string) => {
+      if (!activeId) return;
+      await storeDismissNudge(kv, activeId, nudgeId);
+      setDismissedNudges(await loadDismissedNudges(kv, activeId));
+    },
+    [activeId]
+  );
+
   const makeBackup = useCallback(async () => {
     const backup = await buildBackup(kv);
     await markBackedUp(kv);
@@ -136,6 +151,8 @@ export function useLearners(): LearnersApi {
     active,
     sessions,
     lastBackupAt,
+    dismissedNudges,
+    dismissNudge,
     addLearner,
     selectLearner,
     removeLearner,

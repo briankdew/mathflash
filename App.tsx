@@ -23,6 +23,8 @@ import { useLearners } from './src/hooks/useLearners';
 import { LearnerScreen } from './src/components/LearnerScreen';
 import { HomeScreen } from './src/components/HomeScreen';
 import { SummaryScreen } from './src/components/SummaryScreen';
+import { ReportScreen } from './src/components/ReportScreen';
+import { WhyScreen } from './src/components/WhyScreen';
 import type { SavedSession } from './src/lib/learners/learnerStore';
 import { getCoreSession } from './src/lib/timing/coreSession';
 import { getVoiceExperiments } from './src/lib/voiceExperiments';
@@ -44,7 +46,7 @@ export default function App() {
   const { saveFinished } = learnersApi;
   const [isLearnerScreenOpen, setIsLearnerScreenOpen] = React.useState(false);
   // Home (fact maps and recommendations) -> practice -> summary -> ...
-  const [screen, setScreen] = React.useState<'home' | 'practice' | 'summary'>(
+  const [screen, setScreen] = React.useState<'home' | 'practice' | 'summary' | 'report' | 'why'>(
     isCoreFlow ? 'home' : 'practice'
   );
   const [lastSaved, setLastSaved] = React.useState<SavedSession | null>(null);
@@ -151,6 +153,8 @@ export default function App() {
     <GestureHandlerRootView style={styles.gestureRoot}>
       <SafeAreaView
         style={styles.safeArea}
+        // Lets the printed report drop the page color (ReportScreen).
+        {...({ dataSet: { appbg: 'true' } } as object)}
         onLayout={event => {
           const { width, height } = event.nativeEvent.layout;
           if (width !== safeAreaSize.width || height !== safeAreaSize.height) {
@@ -188,7 +192,19 @@ export default function App() {
                     session.updateOptions({ type: 'setOperation', operation });
                   }
                 }}
+                dismissedNudges={learnersApi.dismissedNudges}
+                onDismissNudge={learnersApi.dismissNudge}
+                onOpenReport={() => setScreen('report')}
+                onOpenWhy={() => setScreen('why')}
               />
+            ) : screen === 'report' && learnersApi.active ? (
+              <ReportScreen
+                learner={learnersApi.active}
+                sessions={learnersApi.sessions}
+                onBack={() => setScreen('home')}
+              />
+            ) : screen === 'why' ? (
+              <WhyScreen onBack={() => setScreen('home')} />
             ) : screen === 'summary' && learnersApi.active && lastSaved ? (
               <>
                 <Header

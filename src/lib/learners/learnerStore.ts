@@ -119,6 +119,7 @@ export async function removeLearner(kv: KeyValueStore, learnerId: string) {
     JSON.stringify(learners.filter(learner => learner.id !== learnerId))
   );
   await kv.removeItem(sessionsKey(learnerId));
+  await kv.removeItem(`mf:v1:nudges:${learnerId}`);
   if ((await getActiveLearnerId(kv)) === learnerId) {
     await kv.removeItem(KEY_ACTIVE);
   }
@@ -304,4 +305,28 @@ export async function restoreBackup(kv: KeyValueStore, backup: BackupFile) {
     await kv.setItem(sessionsKey(learnerId), JSON.stringify(merged));
   }
   return { learnersAdded: added.length, sessionsAdded };
+}
+
+const nudgesKey = (learnerId: string) => `mf:v1:nudges:${learnerId}`;
+
+/** Coach nudges this learner dismissed: nudge id -> when. */
+export async function loadDismissedNudges(
+  kv: KeyValueStore,
+  learnerId: string
+): Promise<Record<string, string>> {
+  const value = await readJson<Record<string, string>>(kv, nudgesKey(learnerId), {});
+  return isObject(value) ? (value as Record<string, string>) : {};
+}
+
+export async function dismissNudge(
+  kv: KeyValueStore,
+  learnerId: string,
+  nudgeId: string,
+  now: Date = new Date()
+) {
+  const dismissed = await loadDismissedNudges(kv, learnerId);
+  await kv.setItem(
+    nudgesKey(learnerId),
+    JSON.stringify({ ...dismissed, [nudgeId]: now.toISOString() })
+  );
 }
