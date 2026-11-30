@@ -158,7 +158,9 @@ function AddLearner({
         </View>
         <Text style={styles.consentText}>
           I am this learner&apos;s parent, guardian or teacher. I accept that mathflash saves
-          their name and practice results on this device only. Nothing is sent anywhere.
+          their name and practice results on this device only; mathflash sends them nowhere.
+          Spoken answers go through the browser&apos;s own speech recognition (Google in Chrome,
+          Apple in Safari).
         </Text>
       </Pressable>
 
