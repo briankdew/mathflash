@@ -32,7 +32,7 @@ export interface LearnersApi {
   addLearner: (input: { name: string; color: LearnerColor }) => Promise<void>;
   selectLearner: (learnerId: string | null) => Promise<void>;
   removeLearner: (learnerId: string) => Promise<void>;
-  saveFinished: (finished: FinishedSession) => Promise<void>;
+  saveFinished: (finished: FinishedSession) => Promise<SavedSession | null>;
   makeBackup: () => Promise<BackupFile>;
   restoreBackup: (backup: BackupFile) => Promise<{ learnersAdded: number; sessionsAdded: number }>;
 }
@@ -95,20 +95,21 @@ export function useLearners(): LearnersApi {
   );
 
   const saveFinished = useCallback(
-    async (finished: FinishedSession) => {
-      if (!activeId) return;
+    async (finished: FinishedSession): Promise<SavedSession | null> => {
+      if (!activeId) return null;
       const saved = toSavedSession(finished.scored, {
         id: finished.sessionId,
         learnerId: activeId,
         startedAt: finished.startedAt,
         endedAt: finished.endedAt,
         operation: finished.options.operation,
-        kind: 'learning',
+        kind: finished.kind,
         plannedCards: finished.plannedCards,
       });
-      if (!saved) return;
+      if (!saved) return null;
       await appendSession(kv, saved);
       setSessions(await loadSessions(kv, activeId));
+      return saved;
     },
     [activeId]
   );

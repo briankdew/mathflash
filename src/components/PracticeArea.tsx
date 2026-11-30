@@ -79,8 +79,10 @@ export function PracticeArea({
   });
 
   // The answer box is rebuilt for each card (the right answer replaces it for a
-  // moment), so it needs the keyboard focus again whenever the card changes.
+  // moment), so it needs the keyboard focus again whenever the card changes,
+  // and after a wrong answer (the box loses focus while it shakes).
   const problemInstanceId = currentProblem?.problemInstanceId;
+  const feedbackId = answerFeedback?.id;
   useEffect(() => {
     if (inputMode === 'keypad' && isActive && isInputEnabled) {
       const focusTimeout = setTimeout(() => inputRef.current?.focus(), 100);
@@ -90,7 +92,7 @@ export function PracticeArea({
     inputRef.current?.blur();
     resetFeedback(!isInputEnabled);
     return undefined;
-  }, [inputMode, isActive, isInputEnabled, problemInstanceId, resetFeedback]);
+  }, [feedbackId, inputMode, isActive, isInputEnabled, problemInstanceId, resetFeedback]);
 
   const processAnswer = useCallback(
     (attempt: AnswerAttempt, forceComplete: boolean) => {

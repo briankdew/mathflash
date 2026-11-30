@@ -268,3 +268,17 @@ export const learnerScreenColors = {
     selectedRing: palette.blue[9],
     checkFill: palette.blue[8],
 };
+
+// Fact map (finishing plan, Phase 3): one cell per fact family, darker = faster,
+// in the operation's own ramp. Index 0 = Exceptional ... 5 = Very slow.
+export function getFactMapColors(operation: 'addsub' | 'multdiv') {
+    const ramp = operation === 'addsub' ? palette.blue : palette.green;
+    return {
+        bands: [ramp[9], ramp[7], ramp[5], ramp[4], ramp[3], ramp[2]],
+        notYet: palette.beige[1],
+        header: palette.beige[7],
+        shakyDot: palette.red[6],
+        title: ramp[8],
+        selectedRing: palette.beige[9],
+    };
+}

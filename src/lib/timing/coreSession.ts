@@ -63,6 +63,8 @@ import {
   SessionRecorder,
 } from './sessionRecorder';
 import { deviceOf } from './voiceLogToRecord';
+import type { PlannedCard } from '../learners/facts';
+import type { SessionKind } from '../learners/learnerStore';
 
 // How long a card waits for its recognizer before showing anyway.
 export const LISTENER_WAIT_MS = 500;
@@ -117,12 +119,17 @@ export interface FinishedSession {
   endedAt: string;
   options: SessionOptions;
   plannedCards: number;
+  kind: SessionKind;
   scored: ScoredSession;
 }
 
 export interface StartArgs {
   inputMode: SessionInputMode;
   options: SessionOptions;
+  /** Exact cards in order (placement check, recommended session); otherwise
+   * the cards come from the options' digit chips and custom sets. */
+  plan?: PlannedCard[];
+  kind?: SessionKind;
 }
 
 async function prepareWebVoice(): Promise<string | null> {
@@ -186,6 +193,8 @@ export function createCoreSession(deps: CoreSessionDeps) {
   let lastScored: ScoredSession | null = null;
   let startedAt = '';
   let plannedCards = 0;
+  let plan: PlannedCard[] | null = null;
+  let kind: SessionKind = 'learning';
   const finishListeners = new Set<(finished: FinishedSession) => void>();
 
   const pendingActions: FlowAction[] = [];
@@ -221,9 +230,41 @@ export function createCoreSession(deps: CoreSessionDeps) {
     holdTimer = null;
   }
 
+  function takePlannedCard(sessionOptions: SessionOptions, cards: PlannedCard[]) {
+    const card = cards.shift();
+    if (!card) {
+      return null;
+    }
+    const result =
+      sessionOptions.operation === 'addsub'
+        ? card.left + card.right
+        : card.left * card.right;
+    const correct =
+      card.missing === 'left' ? card.left : card.missing === 'right' ? card.right : result;
+    const problem: ProblemDisplay = {
+      left: card.left,
+      right: card.right,
+      result,
+      missing: card.missing,
+      correct,
+      attempts: 0,
+    };
+    return problem;
+  }
+
   function takeNextCard(): ProblemDisplay | null {
     if (!options) {
       return null;
+    }
+    if (plan) {
+      const planned = takePlannedCard(options, plan);
+      if (!planned) {
+        return null;
+      }
+      problemCounter += 1;
+      planned.problemIndex = problemCounter;
+      planned.problemInstanceId = `${sessionId}-p${problemCounter}`;
+      return planned;
     }
     const resolution = resolveNextProblem(queue, cyclesRemaining, options);
     if (resolution.type === 'end') {
@@ -252,6 +293,7 @@ export function createCoreSession(deps: CoreSessionDeps) {
         endedAt: new Date().toISOString(),
         options,
         plannedCards,
+        kind,
         scored: lastScored,
       };
       finishListeners.forEach(listener => listener(finished));
@@ -496,7 +538,7 @@ export function createCoreSession(deps: CoreSessionDeps) {
     },
 
     // Returns what to tell the user if the session could not start.
-    async start({ inputMode, options: sessionOptions }: StartArgs) {
+    async start({ inputMode, options: sessionOptions, plan: startPlan, kind: startKind }: StartArgs) {
       if (snapshot.flow.phase !== 'idle') {
         return null;
       }
@@ -509,14 +551,18 @@ export function createCoreSession(deps: CoreSessionDeps) {
         }
       }
 
-      const pool = MathEngine.getFilteredPool(sessionOptions);
-      if (pool.length === 0) {
+      const pool = startPlan ? [] : MathEngine.getFilteredPool(sessionOptions);
+      if (!startPlan && pool.length === 0) {
         console.warn('No Problem Set Selected');
         return null;
       }
 
       const experiments = deps.experiments();
-      const setup = createSessionQueue(pool, sessionOptions);
+      const setup = startPlan
+        ? { initialQueue: [], cyclesRemaining: 0, totalProblems: startPlan.length }
+        : createSessionQueue(pool, sessionOptions);
+      plan = startPlan ? [...startPlan] : null;
+      kind = startKind ?? 'learning';
       options = sessionOptions;
       queue = setup.initialQueue;
       cyclesRemaining = setup.cyclesRemaining;

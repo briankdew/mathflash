@@ -110,6 +110,12 @@ export const appStyles = StyleSheet.create({
         textAlign: 'left',
         color: theme.textMuted,
     },
+    planText: {
+        textAlign: 'center',
+        lineHeight: 20,
+        paddingHorizontal: 16,
+        marginBottom: 8,
+    },
     reportLinkBtn: {
         marginTop: 8,
         paddingHorizontal: 14,

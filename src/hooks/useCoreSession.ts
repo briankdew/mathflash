@@ -17,6 +17,7 @@ import { AnswerFeedback } from '../lib/timing/sessionFlow';
 import {
   AnswerAttempt,
   AnswerCheckResult,
+  OperationMode,
   SessionInputMode,
   SessionPhase,
   VoiceInputState,
@@ -29,14 +30,29 @@ import {
   sessionReducer,
 } from './session/sessionState';
 import type { useMathSession } from './useMathSession';
+import type { PlannedCard } from '../lib/learners/facts';
+import type { SessionKind } from '../lib/learners/learnerStore';
 
 // If a hidden tab pauses animation frames, the card still gets reported.
 const DRAW_FALLBACK_MS = 100;
 
+/** A session chosen on the home screen: exact cards, waiting for Start. */
+export interface PendingPlan {
+  operation: OperationMode;
+  cards: PlannedCard[];
+  kind: SessionKind;
+  title: string;
+}
+
 export type SessionApi = ReturnType<typeof useMathSession> & {
   pace?: 'evaluation';
   answerFeedback?: AnswerFeedback | null;
+  pendingPlan?: PendingPlan | null;
+  choosePlan?: (plan: PendingPlan | null) => void;
 };
+
+// Settings that do not change which cards come up keep a chosen plan.
+const KEEPS_PLAN = new Set(['toggleAutoShowPerformanceReport', 'toggleStartMode']);
 
 // Calls back once the card is really on screen: two animation frames after the
 // update, or after the first card's fade (docs/timing-core-design.md, section 5).
@@ -86,6 +102,7 @@ export function useCoreSession(): SessionApi {
       : createInitialSessionState()
   );
   const options = useMemo(() => getSessionOptionsFromState(state), [state]);
+  const [pendingPlan, setPendingPlan] = useState<PendingPlan | null>(null);
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot);
   const { flow, listening, notice, preview } = snapshot;
   const { problem, phase, isFirstCard, isDrawn } = flow;
@@ -97,8 +114,12 @@ export function useCoreSession(): SessionApi {
   );
 
   // Typed text belongs to one card, so a new card can never see the old answer.
-  const [typed, setTyped] = useState({ problemId: '', value: '' });
+  const [typed, setTyped] = useState({ problemId: '', value: '', afterWrongId: -1 });
   const typedValue = typed.problemId === problemId ? typed.value : '';
+  // After a wrong keypad answer the red number stays up; the next digit starts
+  // a fresh answer instead of being added to it.
+  const wrongId = flow.feedback?.result === 'wrong' ? flow.feedback.id : -1;
+  const startsFresh = wrongId !== -1 && typed.afterWrongId !== wrongId;
   const inputValue = state.inputMode === 'voice' ? preview : typedValue;
   const isActive = phase !== 'idle' && phase !== 'done';
   const isInputEnabled =
@@ -126,20 +147,20 @@ export function useCoreSession(): SessionApi {
   const typeValue = useCallback(
     (value: string) => {
       if (problemId) {
-        setTyped({ problemId, value });
+        setTyped({ problemId, value, afterWrongId: wrongId });
       }
     },
-    [problemId]
+    [problemId, wrongId]
   );
 
   const appendInputDigit = useCallback(
     (digit: string) => {
       if (isInputEnabled) {
         core.keyDigit(digit);
-        typeValue(typedValue + digit);
+        typeValue(startsFresh ? digit : typedValue + digit);
       }
     },
-    [core, isInputEnabled, typeValue, typedValue]
+    [core, isInputEnabled, startsFresh, typeValue, typedValue]
   );
 
   const setInputValue = useCallback(
@@ -147,12 +168,13 @@ export function useCoreSession(): SessionApi {
       if (state.inputMode !== 'keypad' || value === typedValue) {
         return;
       }
-      if (value.length > typedValue.length && /^\d+$/.test(value)) {
+      const isNewDigit = value.length > typedValue.length && /^\d+$/.test(value);
+      if (isNewDigit) {
         core.keyDigit(value.slice(-1));
       }
-      typeValue(value);
+      typeValue(startsFresh && isNewDigit ? value.slice(-1) : value);
     },
-    [core, state.inputMode, typeValue, typedValue]
+    [core, startsFresh, state.inputMode, typeValue, typedValue]
   );
 
   const clearInputValue = useCallback(() => {
@@ -162,18 +184,44 @@ export function useCoreSession(): SessionApi {
 
   const getPendingCount = useCallback(
     () =>
-      MathEngine.getFilteredPool(options).length *
-      getPracticeCycles(options.practiceCycles),
-    [options]
+      pendingPlan
+        ? pendingPlan.cards.length
+        : MathEngine.getFilteredPool(options).length *
+          getPracticeCycles(options.practiceCycles),
+    [options, pendingPlan]
   );
 
   const updateOptions = useCallback((update: SessionOptionsUpdate) => {
+    if (!KEEPS_PLAN.has(update.type)) {
+      setPendingPlan(null);
+    }
     dispatch({ type: 'applyOptionsUpdate', update });
   }, []);
 
+  const choosePlan = useCallback(
+    (plan: PendingPlan | null) => {
+      if (plan && plan.operation !== options.operation) {
+        dispatch({
+          type: 'applyOptionsUpdate',
+          update: { type: 'setOperation', operation: plan.operation },
+        });
+      }
+      setPendingPlan(plan);
+    },
+    [options.operation]
+  );
+
   const startSession = useCallback(async () => {
-    await core.start({ inputMode: state.inputMode, options });
-  }, [core, options, state.inputMode]);
+    const plan = pendingPlan;
+    const problem = await core.start({
+      inputMode: state.inputMode,
+      options,
+      ...(plan ? { plan: plan.cards, kind: plan.kind } : {}),
+    });
+    if (!problem) {
+      setPendingPlan(null);
+    }
+  }, [core, options, pendingPlan, state.inputMode]);
 
   const submitAnswerAttempt = useCallback(
     (attempt: AnswerAttempt, forceComplete: boolean = false): AnswerCheckResult => {
@@ -256,5 +304,7 @@ export function useCoreSession(): SessionApi {
     closePerformanceReport: core.closeReport,
     pace: 'evaluation',
     answerFeedback: flow.feedback,
+    pendingPlan,
+    choosePlan,
   };
 }

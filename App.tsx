@@ -21,6 +21,9 @@ import type { SessionApi } from './src/hooks/useCoreSession';
 import { useMathSession } from './src/hooks/useMathSession';
 import { useLearners } from './src/hooks/useLearners';
 import { LearnerScreen } from './src/components/LearnerScreen';
+import { HomeScreen } from './src/components/HomeScreen';
+import { SummaryScreen } from './src/components/SummaryScreen';
+import type { SavedSession } from './src/lib/learners/learnerStore';
 import { getCoreSession } from './src/lib/timing/coreSession';
 import { getVoiceExperiments } from './src/lib/voiceExperiments';
 import { theme, getOperationTheme } from './src/theme/colors';
@@ -40,6 +43,16 @@ export default function App() {
   const learnersApi = useLearners();
   const { saveFinished } = learnersApi;
   const [isLearnerScreenOpen, setIsLearnerScreenOpen] = React.useState(false);
+  // Home (fact maps and recommendations) -> practice -> summary -> ...
+  const [screen, setScreen] = React.useState<'home' | 'practice' | 'summary'>(
+    isCoreFlow ? 'home' : 'practice'
+  );
+  const [lastSaved, setLastSaved] = React.useState<SavedSession | null>(null);
+  const activeLearnerId = learnersApi.active?.id;
+  React.useEffect(() => {
+    setLastSaved(null);
+    setScreen(isCoreFlow ? 'home' : 'practice');
+  }, [activeLearnerId]);
   const opTheme = getOperationTheme(session.options.operation);
   const pendingCount = session.getPendingCount();
   const selectedCountColor = !session.isActive && pendingCount === 0 ? theme.dangerText : theme.textMuted;
@@ -98,7 +111,17 @@ export default function App() {
 
   // Every finished or stopped session is saved for the learner practicing.
   React.useEffect(
-    () => (isCoreFlow ? getCoreSession().onFinished(saveFinished) : undefined),
+    () =>
+      isCoreFlow
+        ? getCoreSession().onFinished(finished => {
+            saveFinished(finished).then(saved => {
+              if (saved) {
+                setLastSaved(saved);
+                setScreen('summary');
+              }
+            });
+          })
+        : undefined,
     [saveFinished]
   );
 
@@ -118,6 +141,11 @@ export default function App() {
   if (!fontsLoaded || !learnersApi.isLoaded) return null;
 
   const showLearnerScreen = !learnersApi.active || isLearnerScreenOpen;
+  const { choosePlan, pendingPlan } = session;
+  const goPractice = (plan: Parameters<NonNullable<typeof choosePlan>>[0]) => {
+    choosePlan?.(plan);
+    setScreen('practice');
+  };
 
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
@@ -148,12 +176,47 @@ export default function App() {
                 learnersApi={learnersApi}
                 onClose={() => setIsLearnerScreenOpen(false)}
               />
+            ) : screen === 'home' && learnersApi.active ? (
+              <HomeScreen
+                learner={learnersApi.active}
+                sessions={learnersApi.sessions}
+                onSwitchLearner={() => setIsLearnerScreenOpen(true)}
+                onChoosePlan={goPractice}
+                onCustomPractice={operation => {
+                  goPractice(null);
+                  if (operation !== session.options.operation) {
+                    session.updateOptions({ type: 'setOperation', operation });
+                  }
+                }}
+              />
+            ) : screen === 'summary' && learnersApi.active && lastSaved ? (
+              <>
+                <Header
+                  operation={lastSaved.operation}
+                  learner={learnersApi.active}
+                  onPressLearner={() => setScreen('home')}
+                />
+                <SummaryScreen
+                  learner={learnersApi.active}
+                  session={lastSaved}
+                  sessions={learnersApi.sessions}
+                  onChoosePlan={goPractice}
+                  onHome={() => setScreen('home')}
+                  onDetails={session.sessionPerformanceReport ? session.openPerformanceReport : undefined}
+                />
+              </>
             ) : (
             <>
             <Header
               operation={session.options.operation}
               learner={learnersApi.active}
-              onPressLearner={session.isActive ? undefined : () => setIsLearnerScreenOpen(true)}
+              onPressLearner={
+                session.isActive
+                  ? undefined
+                  : isCoreFlow
+                    ? () => setScreen('home')
+                    : () => setIsLearnerScreenOpen(true)
+              }
             />
 
             <View style={styles.mainLayout}>
@@ -179,6 +242,13 @@ export default function App() {
                 />
 
                 <View style={styles.inputArea}>
+                  {pendingPlan && !session.isActive ? (
+                    <Text style={[styles.countText, styles.planText]}>
+                      {pendingPlan.title}
+                      {pendingPlan.kind === 'assessment' ? ': go at your best speed. ' : '. '}
+                      Choose keypad or voice, then tap Start Session.
+                    </Text>
+                  ) : null}
                   <View
                     style={[
                       styles.statsBlock,

@@ -506,3 +506,52 @@ describe('coreSession with the keypad', () => {
     expect(session.kinds('answer.accepted')).toHaveLength(1);
   });
 });
+
+describe('coreSession with a planned set of cards', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('shows exactly the planned cards in order and reports the kind when done', async () => {
+    const t = 1000;
+    const recorder = createSessionRecorder(() => t);
+    const recognizer = createRecordingWebRecognizer(recorder, () => new FakeBrowserRecognition());
+    const core = createCoreSession({
+      recorder,
+      recognizer,
+      prepareVoice: async () => null,
+      releaseMic: jest.fn(),
+      experiments: () =>
+        ({ continuous: false, stableInterimMs: null, delayMs: 0 }) as VoiceExperiments,
+      isWebKit: () => false,
+      now: () => t,
+    });
+    const finished = jest.fn();
+    core.onFinished(finished);
+    const options = getSessionOptionsFromState(createInitialSessionState());
+    await core.start({
+      inputMode: 'keypad',
+      options: { ...options, operation: 'multdiv' },
+      kind: 'assessment',
+      plan: [
+        { left: 3, right: 4, missing: 'result' },
+        { left: 7, right: 6, missing: 'left' },
+      ],
+    });
+    jest.advanceTimersByTime(PREP_MS);
+    const seen: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const problem = core.getSnapshot().flow.problem;
+      if (!problem?.problemInstanceId) throw new Error('no card');
+      seen.push(`${problem.left}x${problem.right}:${problem.missing}=${problem.correct}`);
+      core.problemDrawn(problem.problemInstanceId);
+      jest.advanceTimersByTime(500);
+      core.keyDigit('1');
+      core.submitKeypad(problem.problemInstanceId, problem.correct);
+      jest.advanceTimersByTime(CORRECT_HOLD_MS + 100);
+    }
+    expect(seen).toEqual(['3x4:result=12', '7x6:left=7']);
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(finished.mock.calls[0][0]).toMatchObject({ kind: 'assessment', plannedCards: 2 });
+    expect(finished.mock.calls[0][0].scored.rows).toHaveLength(2);
+  });
+});
