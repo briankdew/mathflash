@@ -8,9 +8,13 @@ export const appStyles = StyleSheet.create({
     safeArea: {
         flex: 1,
         backgroundColor: theme.bg,
-        maxHeight: 759, // Current base-layout height constraint
+    },
+    // Layout aid, only with ?debug=1: the base-layout height and a faint red
+    // "floor" line (it was always on before the beta).
+    debugFloor: {
+        maxHeight: 759,
         borderBottomWidth: 2,
-        borderBottomColor: theme.floorLine, // Faint red "floor" line
+        borderBottomColor: theme.floorLine,
     },
     keyboardView: {
         flex: 1,
@@ -112,9 +116,15 @@ export const appStyles = StyleSheet.create({
     },
     planText: {
         textAlign: 'center',
-        lineHeight: 20,
-        paddingHorizontal: 16,
-        marginBottom: 8,
+        fontSize: 13,
+        lineHeight: 16,
+        paddingHorizontal: 12,
+        marginBottom: 6,
+    },
+    bottomLinks: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        gap: 8,
     },
     reportLinkBtn: {
         marginTop: 8,

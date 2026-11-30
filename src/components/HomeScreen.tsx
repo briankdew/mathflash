@@ -11,6 +11,9 @@ import {
 } from '../lib/learners/facts';
 import type { Learner, SavedSession } from '../lib/learners/learnerStore';
 import { chooseNudge } from '../lib/learners/coach';
+import { chooseHomeNotice } from '../lib/learners/homeNotices';
+import { canUseBackupFiles, downloadBackup } from '../lib/learners/backupFiles';
+import type { LearnersApi } from '../hooks/useLearners';
 import type { OperationMode } from '../lib/types';
 import { getOperationTheme, learnerScreenColors as c, theme } from '../theme/colors';
 import { FactMap, FactMapLegend } from './FactMap';
@@ -30,6 +33,7 @@ interface HomeScreenProps {
   onCustomPractice: (operation: OperationMode) => void;
   dismissedNudges: Record<string, string>;
   onDismissNudge: (nudgeId: string) => void;
+  learnersApi: Pick<LearnersApi, 'lastBackupAt' | 'dismissedNotices' | 'dismissNotice' | 'makeBackup'>;
   onOpenReport: () => void;
   onOpenWhy: () => void;
 }
@@ -146,6 +150,7 @@ export function HomeScreen({
   onCustomPractice,
   dismissedNudges,
   onDismissNudge,
+  learnersApi,
   onOpenReport,
   onOpenWhy,
 }: HomeScreenProps) {
@@ -153,6 +158,22 @@ export function HomeScreen({
     () => chooseNudge(sessions, learner.name, dismissedNudges),
     [sessions, learner.name, dismissedNudges]
   );
+  const notice = useMemo(() => {
+    const nav = globalThis.navigator;
+    const standalone =
+      (nav as { standalone?: boolean } | undefined)?.standalone === true ||
+      globalThis.matchMedia?.('(display-mode: standalone)').matches === true;
+    return chooseHomeNotice({
+      userAgent: nav?.userAgent ?? '',
+      maxTouchPoints: nav?.maxTouchPoints ?? 0,
+      isStandalone: standalone,
+      sessionCount: sessions.length,
+      lastBackupAt: learnersApi.lastBackupAt,
+      dismissed: learnersApi.dismissedNotices,
+      now: new Date(),
+    });
+  }, [sessions.length, learnersApi.lastBackupAt, learnersApi.dismissedNotices]);
+
   const lastMode: InputMode = useMemo(() => {
     const last = [...sessions].sort((x, y) => x.startedAt.localeCompare(y.startedAt)).pop();
     return last?.inputMode ?? 'keypad';
@@ -171,17 +192,29 @@ export function HomeScreen({
             tagline: logoTheme.tagline,
           }}
         />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${learner.name}. Switch learner`}
-          onPress={onSwitchLearner}
-          style={styles.badgeButton}
-        >
-          <LearnerBadge learner={learner} size={30} />
-        </Pressable>
       </View>
 
-      <Text style={styles.hello}>hi, {learner.name}!</Text>
+      <View style={styles.helloRow}>
+        <LearnerBadge learner={learner} size={32} />
+        <Text style={styles.hello}>hi, {learner.name}!</Text>
+      </View>
+      <Link label="Not you? Switch Learner" color={c.link} onPress={onSwitchLearner} />
+
+      {notice && (notice.action !== 'backup' || canUseBackupFiles()) ? (
+        <View style={styles.coach}>
+          <Text style={styles.coachText}>{notice.text}</Text>
+          <View style={styles.linkRow}>
+            {notice.action === 'backup' ? (
+              <Link
+                label="Save Backup File"
+                color={c.link}
+                onPress={async () => downloadBackup(await learnersApi.makeBackup())}
+              />
+            ) : null}
+            <Link label="Not Now" color={c.muted} onPress={() => learnersApi.dismissNotice(notice.id)} />
+          </View>
+        </View>
+      ) : null}
 
       {nudge ? (
         <View style={styles.coach}>
@@ -254,18 +287,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
-  badgeButton: {
-    position: 'absolute',
-    top: 4,
-    left: 0,
-    padding: 4,
+  helloRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
   },
   hello: {
     fontFamily: 'Nunito_700Bold',
     fontSize: 26,
     color: c.title,
     textAlign: 'center',
-    marginBottom: 6,
   },
   coach: {
     backgroundColor: c.cardBg,
@@ -387,6 +419,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   link: {
+    alignSelf: 'center',
     paddingHorizontal: 10,
     paddingVertical: 6,
   },

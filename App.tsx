@@ -27,7 +27,7 @@ import { ReportScreen } from './src/components/ReportScreen';
 import { WhyScreen } from './src/components/WhyScreen';
 import type { SavedSession } from './src/lib/learners/learnerStore';
 import { getCoreSession } from './src/lib/timing/coreSession';
-import { getVoiceExperiments } from './src/lib/voiceExperiments';
+import { getVoiceExperiments, getWebQueryParams } from './src/lib/voiceExperiments';
 import { theme, getOperationTheme } from './src/theme/colors';
 import { useFonts } from 'expo-font';
 import { appStyles as styles } from './src/theme/App.styles';
@@ -39,6 +39,7 @@ const useSession: () => SessionApi = getVoiceExperiments().coreFlow
   : useMathSession;
 
 const isCoreFlow = getVoiceExperiments().coreFlow;
+const isDebugPage = getWebQueryParams()?.get('debug') === '1';
 
 export default function App() {
   const session = useSession();
@@ -152,7 +153,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
       <SafeAreaView
-        style={styles.safeArea}
+        style={[styles.safeArea, isDebugPage ? styles.debugFloor : null]}
         // Lets the printed report drop the page color (ReportScreen).
         {...({ dataSet: { appbg: 'true' } } as object)}
         onLayout={event => {
@@ -172,6 +173,8 @@ export default function App() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
+            // A new screen starts at the top.
+            key={showLearnerScreen ? 'learners' : screen}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
           >
@@ -194,6 +197,7 @@ export default function App() {
                 }}
                 dismissedNudges={learnersApi.dismissedNudges}
                 onDismissNudge={learnersApi.dismissNudge}
+                learnersApi={learnersApi}
                 onOpenReport={() => setScreen('report')}
                 onOpenWhy={() => setScreen('why')}
               />
@@ -207,11 +211,7 @@ export default function App() {
               <WhyScreen onBack={() => setScreen('home')} />
             ) : screen === 'summary' && learnersApi.active && lastSaved ? (
               <>
-                <Header
-                  operation={lastSaved.operation}
-                  learner={learnersApi.active}
-                  onPressLearner={() => setScreen('home')}
-                />
+                <Header operation={lastSaved.operation} />
                 <SummaryScreen
                   learner={learnersApi.active}
                   session={lastSaved}
@@ -223,17 +223,7 @@ export default function App() {
               </>
             ) : (
             <>
-            <Header
-              operation={session.options.operation}
-              learner={learnersApi.active}
-              onPressLearner={
-                session.isActive
-                  ? undefined
-                  : isCoreFlow
-                    ? () => setScreen('home')
-                    : () => setIsLearnerScreenOpen(true)
-              }
-            />
+            <Header operation={session.options.operation} />
 
             <View style={styles.mainLayout}>
               <View style={styles.panelCenter}>
@@ -259,10 +249,9 @@ export default function App() {
 
                 <View style={styles.inputArea}>
                   {pendingPlan && !session.isActive ? (
-                    <Text style={[styles.countText, styles.planText]}>
-                      {pendingPlan.title}
-                      {pendingPlan.kind === 'assessment' ? ': go at your best speed. ' : '. '}
-                      Choose keypad or voice, then tap Start Session.
+                    <Text style={[styles.countText, styles.planText]} numberOfLines={1}>
+                      {pendingPlan.kind === 'assessment' ? 'Best speed! ' : ''}Choose keypad or
+                      voice, then tap Start Session.
                     </Text>
                   ) : null}
                   <View
@@ -284,7 +273,13 @@ export default function App() {
                           },
                         ]}
                       >
-                        {session.isActive && !!session.currentProblem ? 'Problems remaining:' : 'Problems selected:'}
+                        {session.isActive && !!session.currentProblem
+                          ? 'Problems remaining:'
+                          : pendingPlan
+                            ? pendingPlan.kind === 'assessment'
+                              ? `${pendingPlan.title}:`
+                              : 'Practice set:'
+                            : 'Problems selected:'}
                       </Text>
                       <Text
                         style={[
@@ -323,13 +318,22 @@ export default function App() {
                       setIsMeasureOverlayEnabled={setIsMeasureOverlayEnabled}
                     />
 
-                    {!session.isActive && session.sessionPerformanceReport ? (
-                      <Pressable
-                        style={styles.reportLinkBtn}
-                        onPress={session.openPerformanceReport}
-                      >
-                        <Text style={styles.reportLinkText}>View last performance report</Text>
-                      </Pressable>
+                    {!session.isActive ? (
+                      <View style={styles.bottomLinks}>
+                        {isCoreFlow ? (
+                          <Pressable style={styles.reportLinkBtn} onPress={() => setScreen('home')}>
+                            <Text style={styles.reportLinkText}>‹ Home</Text>
+                          </Pressable>
+                        ) : null}
+                        {session.sessionPerformanceReport ? (
+                          <Pressable
+                            style={styles.reportLinkBtn}
+                            onPress={session.openPerformanceReport}
+                          >
+                            <Text style={styles.reportLinkText}>View last performance report</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
                     ) : null}
                   </View>
                 </View>

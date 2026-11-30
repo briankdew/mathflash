@@ -13,7 +13,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx --max-warnings=0",
     "test": "jest --runInBand",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "build:web": "node scripts/build-web.mjs",
+    "deploy:preview": "MF_BASE_URL=/mathflash/preview node scripts/build-web.mjs && gh-pages --nojekyll -d dist --dest preview --add",
+    "deploy:live": "node scripts/build-web.mjs && gh-pages --nojekyll -d dist --add"
   },
   "dependencies": {
     "@expo/metro-runtime": "~55.0.12",

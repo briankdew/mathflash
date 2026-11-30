@@ -330,3 +330,16 @@ export async function dismissNudge(
     JSON.stringify({ ...dismissed, [nudgeId]: now.toISOString() })
   );
 }
+
+const KEY_NOTICES = 'mf:v1:notices';
+
+/** Device reminders dismissed (install, backup): id -> when. */
+export async function loadDismissedNotices(kv: KeyValueStore): Promise<Record<string, string>> {
+  const value = await readJson<Record<string, string>>(kv, KEY_NOTICES, {});
+  return isObject(value) ? (value as Record<string, string>) : {};
+}
+
+export async function dismissNotice(kv: KeyValueStore, id: string, now: Date = new Date()) {
+  const dismissed = await loadDismissedNotices(kv);
+  await kv.setItem(KEY_NOTICES, JSON.stringify({ ...dismissed, [id]: now.toISOString() }));
+}

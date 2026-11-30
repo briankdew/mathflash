@@ -6,6 +6,8 @@ import {
   BackupFile,
   buildBackup,
   dismissNudge as storeDismissNudge,
+  dismissNotice as storeDismissNotice,
+  loadDismissedNotices,
   loadDismissedNudges,
   getActiveLearnerId,
   getLastBackupAt,
@@ -33,6 +35,8 @@ export interface LearnersApi {
   lastBackupAt: string | null;
   dismissedNudges: Record<string, string>;
   dismissNudge: (nudgeId: string) => Promise<void>;
+  dismissedNotices: Record<string, string>;
+  dismissNotice: (id: string) => Promise<void>;
   addLearner: (input: { name: string; color: LearnerColor }) => Promise<void>;
   selectLearner: (learnerId: string | null) => Promise<void>;
   removeLearner: (learnerId: string) => Promise<void>;
@@ -48,13 +52,16 @@ export function useLearners(): LearnersApi {
   const [sessions, setSessions] = useState<SavedSession[]>([]);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [dismissedNudges, setDismissedNudges] = useState<Record<string, string>>({});
+  const [dismissedNotices, setDismissedNotices] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
-    const [nextLearners, nextActive, nextBackup] = await Promise.all([
+    const [nextLearners, nextActive, nextBackup, nextNotices] = await Promise.all([
       loadLearners(kv),
       getActiveLearnerId(kv),
       getLastBackupAt(kv),
+      loadDismissedNotices(kv),
     ]);
+    setDismissedNotices(nextNotices);
     const validActive = nextLearners.some(learner => learner.id === nextActive)
       ? nextActive
       : null;
@@ -129,6 +136,11 @@ export function useLearners(): LearnersApi {
     [activeId]
   );
 
+  const dismissNotice = useCallback(async (id: string) => {
+    await storeDismissNotice(kv, id);
+    setDismissedNotices(await loadDismissedNotices(kv));
+  }, []);
+
   const makeBackup = useCallback(async () => {
     const backup = await buildBackup(kv);
     await markBackedUp(kv);
@@ -153,6 +165,8 @@ export function useLearners(): LearnersApi {
     lastBackupAt,
     dismissedNudges,
     dismissNudge,
+    dismissedNotices,
+    dismissNotice,
     addLearner,
     selectLearner,
     removeLearner,
