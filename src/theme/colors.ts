@@ -242,3 +242,29 @@ const operationThemes: Record<'addsub' | 'multdiv', OperationTheme> = {
 export function getOperationTheme(mode: 'addsub' | 'multdiv'): OperationTheme {
     return operationThemes[mode];
 }
+
+// Learner profile colors (finishing plan, Phase 2): the circle behind a
+// learner's initial on the "who's practicing?" screen.
+export const learnerColors: Record<'blue' | 'green' | 'red' | 'beige' | 'gray', string> = {
+    blue: palette.blue[6],
+    green: palette.green[6],
+    red: palette.red[5],
+    beige: palette.beige[6],
+    gray: palette.gray[7],
+};
+
+export const learnerScreenColors = {
+    title: palette.blue[8],
+    body: palette.beige[8],
+    muted: palette.beige[7],
+    cardBg: palette.white,
+    inputBg: palette.white,
+    primaryBg: palette.blue[8],
+    primaryPressedBg: palette.blue[9],
+    primaryText: palette.white,
+    disabledBg: palette.beige[3],
+    link: palette.blue[7],
+    danger: palette.red[7],
+    selectedRing: palette.blue[9],
+    checkFill: palette.blue[8],
+};

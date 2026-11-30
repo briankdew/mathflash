@@ -110,6 +110,16 @@ interface CoreSessionDeps {
   now: () => number;
 }
 
+/** What a finished session hands to whoever saves it. */
+export interface FinishedSession {
+  sessionId: string;
+  startedAt: string;
+  endedAt: string;
+  options: SessionOptions;
+  plannedCards: number;
+  scored: ScoredSession;
+}
+
 export interface StartArgs {
   inputMode: SessionInputMode;
   options: SessionOptions;
@@ -174,6 +184,9 @@ export function createCoreSession(deps: CoreSessionDeps) {
   let problemCounter = 0;
   let sessionId = '';
   let lastScored: ScoredSession | null = null;
+  let startedAt = '';
+  let plannedCards = 0;
+  const finishListeners = new Set<(finished: FinishedSession) => void>();
 
   const pendingActions: FlowAction[] = [];
   let isDraining = false;
@@ -232,6 +245,17 @@ export function createCoreSession(deps: CoreSessionDeps) {
     listening = null;
     deps.releaseMic();
     lastScored = score(recorder.getRecord());
+    if (options) {
+      const finished: FinishedSession = {
+        sessionId,
+        startedAt,
+        endedAt: new Date().toISOString(),
+        options,
+        plannedCards,
+        scored: lastScored,
+      };
+      finishListeners.forEach(listener => listener(finished));
+    }
     const report = options
       ? scoredToReport(lastScored, options.operation)
       : null;
@@ -456,6 +480,14 @@ export function createCoreSession(deps: CoreSessionDeps) {
   return {
     getSnapshot: () => snapshot,
 
+    /** Called once per session when it ends, finished or stopped early. */
+    onFinished(listener: (finished: FinishedSession) => void) {
+      finishListeners.add(listener);
+      return () => {
+        finishListeners.delete(listener);
+      };
+    },
+
     subscribe(subscriber: () => void) {
       subscribers.add(subscriber);
       return () => {
@@ -490,6 +522,8 @@ export function createCoreSession(deps: CoreSessionDeps) {
       cyclesRemaining = setup.cyclesRemaining;
       problemCounter = 0;
       sessionId = `mf-${Date.now().toString(36)}`;
+      startedAt = new Date().toISOString();
+      plannedCards = setup.totalProblems;
       lastScored = null;
       accepter = createAccepter(experiments.stableInterimMs);
       listening =

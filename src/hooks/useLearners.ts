@@ -1,0 +1,145 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  addLearner as storeAddLearner,
+  appendSession,
+  BackupFile,
+  buildBackup,
+  getActiveLearnerId,
+  getLastBackupAt,
+  KeyValueStore,
+  Learner,
+  LearnerColor,
+  loadLearners,
+  loadSessions,
+  markBackedUp,
+  removeLearner as storeRemoveLearner,
+  restoreBackup as storeRestoreBackup,
+  SavedSession,
+  setActiveLearnerId,
+  toSavedSession,
+} from '../lib/learners/learnerStore';
+import type { FinishedSession } from '../lib/timing/coreSession';
+
+const kv: KeyValueStore = AsyncStorage;
+
+export interface LearnersApi {
+  isLoaded: boolean;
+  learners: Learner[];
+  active: Learner | null;
+  sessions: SavedSession[];
+  lastBackupAt: string | null;
+  addLearner: (input: { name: string; color: LearnerColor }) => Promise<void>;
+  selectLearner: (learnerId: string | null) => Promise<void>;
+  removeLearner: (learnerId: string) => Promise<void>;
+  saveFinished: (finished: FinishedSession) => Promise<void>;
+  makeBackup: () => Promise<BackupFile>;
+  restoreBackup: (backup: BackupFile) => Promise<{ learnersAdded: number; sessionsAdded: number }>;
+}
+
+export function useLearners(): LearnersApi {
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [learners, setLearners] = useState<Learner[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<SavedSession[]>([]);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const [nextLearners, nextActive, nextBackup] = await Promise.all([
+      loadLearners(kv),
+      getActiveLearnerId(kv),
+      getLastBackupAt(kv),
+    ]);
+    const validActive = nextLearners.some(learner => learner.id === nextActive)
+      ? nextActive
+      : null;
+    setLearners(nextLearners);
+    setActiveId(validActive);
+    setLastBackupAt(nextBackup);
+    setSessions(validActive ? await loadSessions(kv, validActive) : []);
+    setIsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const active = useMemo(
+    () => learners.find(learner => learner.id === activeId) ?? null,
+    [learners, activeId]
+  );
+
+  const selectLearner = useCallback(
+    async (learnerId: string | null) => {
+      await setActiveLearnerId(kv, learnerId);
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const addLearner = useCallback(
+    async (input: { name: string; color: LearnerColor }) => {
+      const learner = await storeAddLearner(kv, input);
+      await setActiveLearnerId(kv, learner.id);
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const removeLearner = useCallback(
+    async (learnerId: string) => {
+      await storeRemoveLearner(kv, learnerId);
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const saveFinished = useCallback(
+    async (finished: FinishedSession) => {
+      if (!activeId) return;
+      const saved = toSavedSession(finished.scored, {
+        id: finished.sessionId,
+        learnerId: activeId,
+        startedAt: finished.startedAt,
+        endedAt: finished.endedAt,
+        operation: finished.options.operation,
+        kind: 'learning',
+        plannedCards: finished.plannedCards,
+      });
+      if (!saved) return;
+      await appendSession(kv, saved);
+      setSessions(await loadSessions(kv, activeId));
+    },
+    [activeId]
+  );
+
+  const makeBackup = useCallback(async () => {
+    const backup = await buildBackup(kv);
+    await markBackedUp(kv);
+    setLastBackupAt(await getLastBackupAt(kv));
+    return backup;
+  }, []);
+
+  const restoreBackup = useCallback(
+    async (backup: BackupFile) => {
+      const result = await storeRestoreBackup(kv, backup);
+      await refresh();
+      return result;
+    },
+    [refresh]
+  );
+
+  return {
+    isLoaded,
+    learners,
+    active,
+    sessions,
+    lastBackupAt,
+    addLearner,
+    selectLearner,
+    removeLearner,
+    saveFinished,
+    makeBackup,
+    restoreBackup,
+  };
+}

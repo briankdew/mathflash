@@ -19,6 +19,9 @@ import { VoiceDebugPanel } from './src/components/VoiceDebugPanel';
 import { useCoreSession } from './src/hooks/useCoreSession';
 import type { SessionApi } from './src/hooks/useCoreSession';
 import { useMathSession } from './src/hooks/useMathSession';
+import { useLearners } from './src/hooks/useLearners';
+import { LearnerScreen } from './src/components/LearnerScreen';
+import { getCoreSession } from './src/lib/timing/coreSession';
 import { getVoiceExperiments } from './src/lib/voiceExperiments';
 import { theme, getOperationTheme } from './src/theme/colors';
 import { useFonts } from 'expo-font';
@@ -30,8 +33,13 @@ const useSession: () => SessionApi = getVoiceExperiments().coreFlow
   ? useCoreSession
   : useMathSession;
 
+const isCoreFlow = getVoiceExperiments().coreFlow;
+
 export default function App() {
   const session = useSession();
+  const learnersApi = useLearners();
+  const { saveFinished } = learnersApi;
+  const [isLearnerScreenOpen, setIsLearnerScreenOpen] = React.useState(false);
   const opTheme = getOperationTheme(session.options.operation);
   const pendingCount = session.getPendingCount();
   const selectedCountColor = !session.isActive && pendingCount === 0 ? theme.dangerText : theme.textMuted;
@@ -88,7 +96,28 @@ export default function App() {
     safeAreaSize.width,
   ]);
 
-  if (!fontsLoaded) return null;
+  // Every finished or stopped session is saved for the learner practicing.
+  React.useEffect(
+    () => (isCoreFlow ? getCoreSession().onFinished(saveFinished) : undefined),
+    [saveFinished]
+  );
+
+  // Closing or reloading the page mid-session would lose it: ask first (web).
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || !session.isActive) {
+      return undefined;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    globalThis.window?.addEventListener('beforeunload', warn);
+    return () => globalThis.window?.removeEventListener('beforeunload', warn);
+  }, [session.isActive]);
+
+  if (!fontsLoaded || !learnersApi.isLoaded) return null;
+
+  const showLearnerScreen = !learnersApi.active || isLearnerScreenOpen;
 
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
@@ -114,7 +143,18 @@ export default function App() {
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
           >
-            <Header operation={session.options.operation} />
+            {showLearnerScreen ? (
+              <LearnerScreen
+                learnersApi={learnersApi}
+                onClose={() => setIsLearnerScreenOpen(false)}
+              />
+            ) : (
+            <>
+            <Header
+              operation={session.options.operation}
+              learner={learnersApi.active}
+              onPressLearner={session.isActive ? undefined : () => setIsLearnerScreenOpen(true)}
+            />
 
             <View style={styles.mainLayout}>
               <View style={styles.panelCenter}>
@@ -210,6 +250,8 @@ export default function App() {
 
               </View>
             </View>
+            </>
+            )}
           </ScrollView>
         </KeyboardAvoidingView>
 
