@@ -77,7 +77,8 @@ function noExperiments(): VoiceExperiments {
     reuseRecognizer: false,
     customRecognizer: false,
     addTestPreset: false,
-    coreFlow: false,
+    // The new timing core is the default on the web; ?debug=1&core=1 runs the old one.
+    coreFlow: Platform.OS === 'web',
     continuous: defaultContinuous(),
     keepMic: defaultKeepMic(),
     stableInterimMs: defaultStableInterimMs(),
@@ -113,7 +114,7 @@ export function getVoiceExperiments(): VoiceExperiments {
     reuseRecognizer: params.get('reuse') === '1',
     customRecognizer: params.get('custrec') === '1',
     addTestPreset: params.get('addtest') === '1',
-    coreFlow: params.get('core') === '2',
+    coreFlow: params.get('core') !== '1',
     continuous: params.has('continuous')
       ? params.get('continuous') === '1'
       : defaultContinuous(),

@@ -70,6 +70,10 @@ export interface AccepterState {
   answered: AnsweredStretch | null;
   /** Where the run-on part of an answered stretch began. */
   runOnSeq: number | null;
+  /** Speech was reported in this recognition and no text has come yet. */
+  heardNoText: boolean;
+  /** Recognitions in a row on this card that heard speech but gave no text. */
+  unheardRun: number;
 }
 
 export type AccepterInput =
@@ -88,7 +92,11 @@ export type AccepterInput =
   | { type: 'ended'; recId: number }
   | { type: 'timer' };
 
-export type AccepterNotice = 'number_only' | 'whole_number';
+export type AccepterNotice = 'number_only' | 'whole_number' | 'not_heard';
+
+// After this many recognitions in a row that heard speech but returned no text,
+// tell the user (open-issues item 2). The card stays: only a right answer moves on.
+export const UNHEARD_NOTICE_AFTER = 3;
 
 export interface AccepterStep {
   state: AccepterState;
@@ -110,6 +118,8 @@ export function createAccepter(stableInterimMs: number | null): AccepterState {
     fragment: null,
     answered: null,
     runOnSeq: null,
+    heardNoText: false,
+    unheardRun: 0,
   };
 }
 
@@ -349,13 +359,21 @@ export function stepAccepter(
           speechEnded: false,
           fragment: null,
           runOnSeq: null,
+          heardNoText: false,
+          unheardRun: 0,
         },
         preview: '',
         timer: null,
       };
     case 'speechstart':
       return {
-        state: { ...state, waiting: null, timerVia: null, speechEnded: false },
+        state: {
+          ...state,
+          waiting: null,
+          timerVia: null,
+          speechEnded: false,
+          heardNoText: true,
+        },
         timer: null,
       };
     case 'speechend':
@@ -363,13 +381,25 @@ export function stepAccepter(
         state: { ...state, speechEnded: true, timerVia: 'speechend' },
         timer: { ms: FINALIZE_INTERIM_DELAY_MS },
       };
-    case 'result':
-      return handleResult(state, input);
+    case 'result': {
+      const hasText = input.text.trim() !== '';
+      return handleResult(
+        hasText ? { ...state, heardNoText: false, unheardRun: 0 } : state,
+        input
+      );
+    }
     case 'ended': {
+      const unheardRun = state.heardNoText ? state.unheardRun + 1 : state.unheardRun;
+      const tellUser = state.problem !== null && unheardRun >= UNHEARD_NOTICE_AFTER;
       const next: AccepterState = {
         ...state,
         answered: state.answered?.recId === input.recId ? null : state.answered,
+        heardNoText: false,
+        unheardRun: tellUser ? 0 : unheardRun,
       };
+      if (tellUser) {
+        return { state: next, notice: 'not_heard' };
+      }
       // Safari may end without a final result: take the waiting number now.
       return state.waiting && state.stableInterimMs !== null
         ? { state: { ...next, timerVia: 'end' }, timer: { ms: 0 } }

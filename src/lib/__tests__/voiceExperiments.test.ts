@@ -54,13 +54,20 @@ describe('voiceExperiments', () => {
     expect(describeVoiceExperiments()).toBe('delay=1500 abort reuse custrec addtest core=2 fast=500');
   });
 
+  it('runs the old session code only with debug=1&core=1', () => {
+    setPage('web', '?debug=1&core=1');
+    expect(getVoiceExperiments().coreFlow).toBe(false);
+    setPage('web', '?core=1');
+    expect(getVoiceExperiments().coreFlow).toBe(true);
+  });
+
   it('ignores every switch without debug=1', () => {
     setPage('web', '?delay=1500&abort=1&reuse=1&core=2&continuous=0&fast=500');
 
     expect(getVoiceExperiments()).toEqual({
       delayMs: 0,
       abortBeforeRestart: false,
-      coreFlow: false,
+      coreFlow: true,
       continuous: true,
       reuseRecognizer: false,
       customRecognizer: false,
@@ -68,7 +75,7 @@ describe('voiceExperiments', () => {
       keepMic: true,
       stableInterimMs: 500,
     });
-    expect(describeVoiceExperiments()).toBe('keepmic fast=500');
+    expect(describeVoiceExperiments()).toBe('core=2 continuous keepmic fast=500');
   });
 
   it('ignores switches off the web and bad numbers', () => {
@@ -107,7 +114,7 @@ describe('voiceExperiments', () => {
       keepMic: false,
       stableInterimMs: null,
     });
-    expect(describeVoiceExperiments()).toBe('none');
+    expect(describeVoiceExperiments()).toBe('core=2');
   });
 
   it('lets debug switches override the browser default either way', () => {

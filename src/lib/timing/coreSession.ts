@@ -73,6 +73,7 @@ export const CORRECT_HOLD_MS = 500;
 const NOTICE_TEXT: Record<AccepterNotice, string> = {
   number_only: 'Say a number only',
   whole_number: 'Say the whole number',
+  not_heard: "Didn't catch that. Say it again",
 };
 
 const QUIET: ListeningStatus = {

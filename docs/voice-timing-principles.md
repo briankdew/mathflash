@@ -42,6 +42,7 @@ Ask, in order:
 | Safari runs the next answer into the last one ("Seven", then "Seven eight") | New flow: only the new part counts, as the answer to the current card. `onsetSeq` marks where it began, and the scorer starts a new utterance there. | counts, from the new part |
 | Late revision of an answered stretch ("six", then "sixteen") | Ignored: it is the same speech, already answered. | n/a |
 | Next card's recognizer is not ready yet | New flow: the card waits for it, at most 0.5 s. The wait comes before the card is shown, so it is never charged. | engine's, not charged |
+| Three tries in a row on one card that heard speech but returned no text | New flow: shows "Didn't catch that. Say it again"; the card stays (only a right answer moves on) and the count starts over. Each empty try is still handled by D1. | engine's, as above |
 | Split number ("if", then "teen") | New flow: joined into one answer, starting at the first piece (D1). Pieces kept in the record. | counts, from the first piece |
 
 ## Where it lives in code

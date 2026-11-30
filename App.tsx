@@ -24,7 +24,8 @@ import { theme, getOperationTheme } from './src/theme/colors';
 import { useFonts } from 'expo-font';
 import { appStyles as styles } from './src/theme/App.styles';
 
-// Chosen once when the page loads: the new timing core runs only with ?core=2.
+// Chosen once when the page loads: the new timing core is the default on the
+// web; ?debug=1&core=1 runs the old session code (to be removed).
 const useSession: () => SessionApi = getVoiceExperiments().coreFlow
   ? useCoreSession
   : useMathSession;

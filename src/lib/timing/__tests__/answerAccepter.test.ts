@@ -431,3 +431,45 @@ describe('answerAccepter replaying real logs', () => {
     expect(after.length).toBeGreaterThanOrEqual(oldAnswers(events).length);
   });
 });
+
+describe('speech heard but no text (open-issues item 2)', () => {
+  const emptyTry = (driver: Driver, recId: number) => {
+    driver.send({ type: 'speechstart' });
+    driver.send({ type: 'speechend' });
+    driver.send({ type: 'ended', recId });
+  };
+
+  it('tells the user after three in a row, then counts again', () => {
+    const driver = chrome();
+    emptyTry(driver, 1);
+    emptyTry(driver, 2);
+    expect(driver.notices).toEqual([]);
+    emptyTry(driver, 3);
+    expect(driver.notices).toEqual(['not_heard']);
+    emptyTry(driver, 4);
+    emptyTry(driver, 5);
+    expect(driver.notices).toEqual(['not_heard']);
+  });
+
+  it('starts over after any text and on a new card', () => {
+    const driver = chrome();
+    emptyTry(driver, 1);
+    emptyTry(driver, 2);
+    driver.send({ type: 'speechstart' });
+    driver.result('if', true, { recId: 3 });
+    driver.send({ type: 'ended', recId: 3 });
+    emptyTry(driver, 4);
+    driver.send({ type: 'problem', problem: problem('p2') });
+    emptyTry(driver, 5);
+    emptyTry(driver, 6);
+    expect(driver.notices).not.toContain('not_heard');
+  });
+
+  it('ignores recognitions that heard nothing at all', () => {
+    const driver = chrome();
+    for (let recId = 1; recId <= 5; recId += 1) {
+      driver.send({ type: 'ended', recId });
+    }
+    expect(driver.notices).toEqual([]);
+  });
+});
